@@ -1,0 +1,19 @@
+{
+  "name": "new-hire-bot",
+  "version": "2.0.0",
+  "description": "Posts a celebration to Slack whenever a candidate is marked hired in Gem ATS",
+  "main": "index.js",
+  "type": "commonjs",
+  "scripts": {
+    "start": "node index.js",
+    "preview": "node preview.js",
+    "test-message": "node test-message.js"
+  },
+  "engines": {
+    "node": ">=18"
+  },
+  "dependencies": {
+    "@slack/web-api": "^7.8.0",
+    "dotenv": "^16.4.5"
+  }
+}
