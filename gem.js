@@ -89,22 +89,41 @@ function jobLocation(job) {
   return null;
 }
 
-// The req's current recruiter. v1 read app.recruiter, which is frozen at
-// whoever owned the req when the candidate applied — so after Tasha handed
-// reqs to Alex and Viv, posts still said "Tasha". The job's hiring team is
-// kept current, so prefer it.
-function jobRecruiter(job) {
+// Recruiter attribution. v1 read only app.recruiter, which can be frozen at
+// whoever owned the req when the candidate applied. v2 read only the job's
+// hiring team, which breaks when a req has several recruiters. v2.1 combines
+// them (see pickRecruiter).
+function jobRecruiters(job) {
   const team = job?.hiring_team;
-  if (!team) return null;
-  let recruiters = [];
-  if (Array.isArray(team)) {
-    recruiters = team.filter((m) => /recruiter/i.test(m.role || m.type || ""));
-  } else {
-    recruiters = team.recruiters || [];
-  }
-  if (!recruiters.length) return null;
-  const primary = recruiters.find((r) => r.responsible || r.primary) || recruiters[0];
-  return personName(primary);
+  if (!team) return [];
+  if (Array.isArray(team)) return team.filter((m) => /recruiter/i.test(m.role || m.type || ""));
+  return team.recruiters || [];
+}
+
+function samePerson(a, b) {
+  if (!a || !b) return false;
+  if (a.id && b.id && a.id === b.id) return true;
+  if (a.email && b.email && a.email.toLowerCase() === b.email.toLowerCase()) return true;
+  const na = (personName(a) || "").trim().toLowerCase();
+  const nb = (personName(b) || "").trim().toLowerCase();
+  return !!na && na === nb;
+}
+
+// Who to credit for a hire:
+//  1. The candidate's own recruiter in Gem, if they're still on the req's
+//     hiring team. Handles reqs with several recruiters (e.g. FSO lists Tasha
+//     and Henry; Henry ran Bob's process, but v2 always took the first one).
+//  2. Otherwise the req's recruiter: the one marked responsible, else the
+//     first listed. Handles reqs that changed hands, where the application
+//     still points at the old owner (the October Tasha → Alex/Viv issue).
+//  3. Otherwise the candidate's recruiter, even if they're not on the req.
+function pickRecruiter(app, job) {
+  const team = jobRecruiters(job);
+  const own = app.recruiter && typeof app.recruiter === "object" ? app.recruiter : null;
+  const match = own && team.find((r) => samePerson(r, own));
+  if (match) return personName(match);
+  if (team.length) return personName(team.find((r) => r.responsible || r.primary) || team[0]);
+  return personName(app.recruiter);
 }
 
 function offerStartDate(offer) {
@@ -206,7 +225,7 @@ async function buildHire(app) {
     name: displayName(candidate?.first_name, candidate?.last_name),
     role: app.jobs?.[0]?.name || job?.name || job?.title || null,
     location: offerOffice || jobLocation(job) || null,
-    recruiter: jobRecruiter(job) || personName(app.recruiter) || null,
+    recruiter: pickRecruiter(app, job) || null,
     startDate: formatDate(offerStartDate(offer)),
     lastActivityAt: app.last_activity_at || null,
   };
